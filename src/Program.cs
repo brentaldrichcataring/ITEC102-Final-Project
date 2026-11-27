@@ -25,6 +25,7 @@ namespace MyScheduler
         static double[] actHours = new double[MAX_RECORDS];
         static int[] actPriority = new int[MAX_RECORDS]; // 1=High, 2=Med, 3=Low
         static bool[] actDone = new bool[MAX_RECORDS];
+        static int[] actTieBreaker = new int[MAX_RECORDS];
         static int actCount = 0;
 
         // --- PLACEMENT DATA ---
@@ -42,7 +43,6 @@ namespace MyScheduler
 
         // --- TIME DATA ---
         static DateTime baseDate = DateTime.Today;
-        // *** THIS IS THE FIXED LINE FOR PROBLEM 1 (CALENDAR STARTS ON MONDAY) ***
         static DateTime currentWeekStart = DateTime.Today.AddDays(-(GetDayNumber(DateTime.Today) - 1));
 
         // --- FILE PATHS ---
@@ -51,8 +51,6 @@ namespace MyScheduler
 
         static void Main()
         {
-            // Keep the console open: Ctrl+C will NOT close the program.
-            // The program only exits when you choose option [0].
             Console.CancelKeyPress += (sender, e) => { e.Cancel = true; };
 
             try
@@ -61,7 +59,6 @@ namespace MyScheduler
             }
             catch (Exception)
             {
-                // A damaged data file should not close the program.
                 Console.ForegroundColor = ConsoleColor.Red;
                 Console.WriteLine("  !! Some saved data could not be read. Starting with what was loaded.");
                 Console.ResetColor();
@@ -76,8 +73,6 @@ namespace MyScheduler
                 try
                 {
                     Console.Clear();
-
-                    // UI Header
                     Console.ForegroundColor = ConsoleColor.Cyan;
                     Console.WriteLine("============================================================");
                     Console.WriteLine("            MyScheduler - Activity Planner");
@@ -163,7 +158,7 @@ namespace MyScheduler
                 {
                     string daysStr = "";
                     for (int d = 1; d <= 7; d++) { daysStr += actDays[i, d] ? "1" : "0"; }
-                    sw.WriteLine(actName[i] + "|" + actHasDeadline[i] + "|" + actDeadline[i].Ticks + "|" + daysStr + "|" + actHours[i] + "|" + actPriority[i] + "|" + actDone[i]);
+                    sw.WriteLine(actName[i] + "|" + actHasDeadline[i] + "|" + actDeadline[i].Ticks + "|" + daysStr + "|" + actHours[i] + "|" + actPriority[i] + "|" + actDone[i] + "|" + actTieBreaker[i]);
                 }
             }
         }
@@ -193,7 +188,7 @@ namespace MyScheduler
                 foreach (string line in lines)
                 {
                     string[] parts = line.Split('|');
-                    if (parts.Length == 7 && actCount < MAX_RECORDS)
+                    if (parts.Length >= 7 && actCount < MAX_RECORDS)
                     {
                         actName[actCount] = parts[0];
                         actHasDeadline[actCount] = bool.Parse(parts[1]);
@@ -203,6 +198,15 @@ namespace MyScheduler
                         actHours[actCount] = double.Parse(parts[4]);
                         actPriority[actCount] = int.Parse(parts[5]);
                         actDone[actCount] = bool.Parse(parts[6]);
+                        
+                        if (parts.Length == 8)
+                        {
+                            actTieBreaker[actCount] = int.Parse(parts[7]);
+                        }
+                        else
+                        {
+                            actTieBreaker[actCount] = actCount;
+                        }
                         actCount++;
                     }
                 }
@@ -238,7 +242,6 @@ namespace MyScheduler
             return h.ToString("00") + ":" + m.ToString("00");
         }
 
-        // Time Parser
         static bool TryParseTime(string input, out int totalMinutes)
         {
             totalMinutes = 0;
@@ -274,17 +277,14 @@ namespace MyScheduler
             return true;
         }
 
-        // Flexible Duration Parser (Accepts 1.5, 1:30, 1h 30m)
         static bool TryParseDuration(string input, out double totalHours)
         {
             totalHours = 0;
             if (string.IsNullOrWhiteSpace(input)) return false;
             input = input.Trim().ToLower();
 
-            // 1. Try decimal format (e.g., "1.5")
             if (double.TryParse(input, out double d)) { totalHours = d; return true; }
 
-            // 2. Try H:MM format (e.g., "1:30")
             if (input.Contains(":"))
             {
                 string[] parts = input.Split(':');
@@ -295,7 +295,6 @@ namespace MyScheduler
                 }
             }
 
-            // 3. Try word format (e.g., "1h 30m", "1 hour 30 mins")
             input = input.Replace("hours", "").Replace("hour", "").Replace("hrs", "").Replace("hr", "")
                          .Replace("minutes", "").Replace("minute", "").Replace("mins", "").Replace("min", "");
 
@@ -553,7 +552,6 @@ namespace MyScheduler
             string saveChoice = Console.ReadLine();
             if (saveChoice == null || saveChoice.Trim().ToUpper() != "S") return;
 
-            // Check overlaps
             for (int i = 0; i < dayCount; i++)
             {
                 for (int j = 0; j < schedCount; j++)
@@ -804,6 +802,7 @@ namespace MyScheduler
             actHours[actCount] = hrs;
             actPriority[actCount] = prio;
             actDone[actCount] = false;
+            actTieBreaker[actCount] = actCount; 
             actCount++;
 
             SaveData();
@@ -816,7 +815,7 @@ namespace MyScheduler
         }
 
         // =========================================================
-        //  FEATURE 4: VIEW ACTIVITIES
+        //  FEATURE 4: VIEW ACTIVITIES (WITH TIE BREAKER)
         // =========================================================
         static void ViewActivities()
         {
@@ -844,7 +843,7 @@ namespace MyScheduler
                 }
 
                 Console.WriteLine();
-                Console.WriteLine("  [T] Toggle Done   [D] Delete   [B] Back");
+                Console.WriteLine("  [T] Toggle Done   [D] Delete   [O] Set Order (Ties)   [B] Back");
                 Console.Write("  Choice: ");
                 string choice = Console.ReadLine();
                 if (choice == null) choice = "";
@@ -889,6 +888,7 @@ namespace MyScheduler
                             actHours[i] = actHours[i + 1];
                             actPriority[i] = actPriority[i + 1];
                             actDone[i] = actDone[i + 1];
+                            actTieBreaker[i] = actTieBreaker[i + 1];
                         }
                         actCount--;
                         SaveData();
@@ -899,7 +899,125 @@ namespace MyScheduler
                     else Console.WriteLine("  !! Invalid number.");
                     Pause();
                 }
+                else if (choice == "O")
+                {
+                    SetManualTieBreaker();
+                }
             }
+        }
+
+        static void SetManualTieBreaker()
+        {
+            Console.Clear();
+            Console.ForegroundColor = ConsoleColor.Cyan;
+            Console.WriteLine("============================================================");
+            Console.WriteLine("  SET SCHEDULE ORDER (PRIORITY TIES)");
+            Console.WriteLine("============================================================");
+            Console.ResetColor();
+            Console.WriteLine();
+            Console.WriteLine("  If multiple activities have the same priority and duration,");
+            Console.WriteLine("  you can choose which one gets scheduled first.");
+            Console.WriteLine();
+
+            bool foundTies = false;
+            for (int p = 1; p <= 3; p++)
+            {
+                for (double h = 0.5; h <= 8.0; h += 0.5)
+                {
+                    int[] tiedActs = new int[MAX_RECORDS];
+                    int tiedCount = 0;
+                    for (int i = 0; i < actCount; i++)
+                    {
+                        if (actPriority[i] == p && Math.Abs(actHours[i] - h) < 0.01 && !actDone[i])
+                        {
+                            tiedActs[tiedCount] = i;
+                            tiedCount++;
+                        }
+                    }
+
+                    if (tiedCount > 1)
+                    {
+                        foundTies = true;
+                        Console.ForegroundColor = ConsoleColor.Yellow;
+                        Console.WriteLine("  --- " + GetPriorityName(p) + " Priority | " + FormatDuration(h) + " Duration ---");
+                        Console.ResetColor();
+                        
+                        for (int i = 0; i < tiedCount - 1; i++)
+                        {
+                            for (int j = 0; j < tiedCount - i - 1; j++)
+                            {
+                                if (actTieBreaker[tiedActs[j]] > actTieBreaker[tiedActs[j + 1]])
+                                {
+                                    int temp = tiedActs[j];
+                                    tiedActs[j] = tiedActs[j + 1];
+                                    tiedActs[j + 1] = temp;
+                                }
+                            }
+                        }
+
+                        for (int i = 0; i < tiedCount; i++)
+                        {
+                            Console.WriteLine("    " + (i + 1) + ". " + actName[tiedActs[i]]);
+                        }
+                        
+                        Console.Write("  Enter new order (e.g. 2,1,3) or ENTER to skip: ");
+                        string input = Console.ReadLine();
+                        
+                        if (!string.IsNullOrWhiteSpace(input))
+                        {
+                            string[] parts = input.Split(',');
+                            if (parts.Length == tiedCount)
+                            {
+                                bool valid = true;
+                                for (int i = 0; i < parts.Length; i++)
+                                {
+                                    int num;
+                                    if (!int.TryParse(parts[i].Trim(), out num) || num < 1 || num > tiedCount)
+                                    {
+                                        valid = false;
+                                        break;
+                                    }
+                                }
+                                if (valid)
+                                {
+                                    for (int i = 0; i < parts.Length; i++)
+                                    {
+                                        int num = int.Parse(parts[i].Trim());
+                                        actTieBreaker[tiedActs[num - 1]] = i; 
+                                    }
+                                    Console.ForegroundColor = ConsoleColor.Green;
+                                    Console.WriteLine("  >> Order updated.");
+                                    Console.ResetColor();
+                                }
+                                else
+                                {
+                                    Console.ForegroundColor = ConsoleColor.Red;
+                                    Console.WriteLine("  !! Invalid input. Skipped.");
+                                    Console.ResetColor();
+                                }
+                            }
+                            else
+                            {
+                                Console.ForegroundColor = ConsoleColor.Red;
+                                Console.WriteLine("  !! Invalid count. Skipped.");
+                                Console.ResetColor();
+                            }
+                        }
+                        Console.WriteLine();
+                    }
+                }
+            }
+
+            if (!foundTies)
+            {
+                Console.WriteLine("  No ties found among pending activities.");
+            }
+            else
+            {
+                SaveData();
+            }
+            
+            Pause();
         }
 
         // =========================================================
@@ -957,6 +1075,34 @@ namespace MyScheduler
             }
         }
 
+        static int CompareActivities(int a, int b)
+        {
+            if (actPriority[a] < actPriority[b]) return -1;
+            if (actPriority[a] > actPriority[b]) return 1;
+
+            bool hasDLA = actHasDeadline[a];
+            bool hasDLB = actHasDeadline[b];
+
+            if (hasDLA && hasDLB)
+            {
+                if (actDeadline[a] < actDeadline[b]) return -1;
+                if (actDeadline[a] > actDeadline[b]) return 1;
+            }
+            else if (hasDLA && !hasDLB) return -1;
+            else if (!hasDLA && hasDLB) return 1;
+
+            if (actHours[a] > actHours[b]) return -1;
+            if (actHours[a] < actHours[b]) return 1;
+
+            if (actTieBreaker[a] < actTieBreaker[b]) return -1;
+            if (actTieBreaker[a] > actTieBreaker[b]) return 1;
+
+            if (a < b) return -1;
+            if (a > b) return 1;
+
+            return 0;
+        }
+
         static void GeneratePlan(DateTime weekStart)
         {
             placeCount = 0;
@@ -979,17 +1125,12 @@ namespace MyScheduler
                 {
                     int a = order[j];
                     int b = order[j + 1];
-                    bool swap = false;
-
-                    if (actPriority[a] > actPriority[b]) swap = true;
-                    else if (actPriority[a] == actPriority[b])
+                    
+                    if (CompareActivities(a, b) > 0)
                     {
-                        if (actHasDeadline[a] && actHasDeadline[b]) { if (actDeadline[a] > actDeadline[b]) swap = true; }
-                        else if (actHasDeadline[a] && !actHasDeadline[b]) { swap = false; }
-                        else if (!actHasDeadline[a] && actHasDeadline[b]) { swap = true; }
+                        order[j] = b;
+                        order[j + 1] = a;
                     }
-
-                    if (swap) { order[j] = b; order[j + 1] = a; }
                 }
             }
 
@@ -1044,11 +1185,8 @@ namespace MyScheduler
             }
         }
 
-        // Shows pending activities that have a deadline, with days remaining.
-        // Hidden completely when there is nothing to show.
         static void ShowDeadlineList()
         {
-            // Collect pending activities that have a deadline
             int[] list = new int[MAX_RECORDS];
             int count = 0;
             for (int i = 0; i < actCount; i++)
@@ -1060,10 +1198,8 @@ namespace MyScheduler
                 }
             }
 
-            // Nothing to show -> hide the whole section
             if (count == 0) return;
 
-            // Sort by earliest deadline first
             for (int i = 0; i < count - 1; i++)
             {
                 for (int j = 0; j < count - i - 1; j++)
@@ -1105,7 +1241,6 @@ namespace MyScheduler
             bool viewing = true;
             while (viewing)
             {
-                // Refresh "today" so it stays correct if the program was left open past midnight
                 baseDate = DateTime.Today;
 
                 DateTime displayStart = currentWeekStart.AddDays(weekOffset * 7);
